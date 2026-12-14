@@ -78,6 +78,7 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
           preview = await loadTemplatePreview(
             row.templatePath!,
             fallbackPaperSize: config.paperSize,
+            fallbackOrientation: config.orientation,
           );
         } catch (e) {
           previewError = e is TemplateLoadException
@@ -90,12 +91,12 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
         try {
           preview = TemplatePreview(
             imageBytes: await renderBlankPage(
-              widthPt: config.paperSize.widthPt,
-              heightPt: config.paperSize.heightPt,
+              widthPt: config.pageWidthPt,
+              heightPt: config.pageHeightPt,
               label: row.name,
             ),
-            pageWidthPt: config.paperSize.widthPt,
-            pageHeightPt: config.paperSize.heightPt,
+            pageWidthPt: config.pageWidthPt,
+            pageHeightPt: config.pageHeightPt,
             sourcePath: '',
             kind: TemplateFileKind.image,
           );
@@ -121,6 +122,43 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
     }
   }
 
+  /// Re-derives the backdrop from the current config (used after the paper
+  /// size or orientation changes so the canvas aspect always matches).
+  Future<void> _refreshBlankPreview() async {
+    if (_course == null) return;
+    // The blank page (no file selected) is re-rendered at the new size; an
+    // imported PDF/image keeps its own pixels but adopts the configured page
+    // dimensions, so the canvas aspect ratio follows paper size + orientation.
+    final current = _preview;
+    final isBlank = current == null || current.sourcePath.isEmpty;
+    try {
+      final preview = isBlank
+          ? TemplatePreview(
+              imageBytes: await renderBlankPage(
+                widthPt: _config.pageWidthPt,
+                heightPt: _config.pageHeightPt,
+                label: _course!.name,
+              ),
+              pageWidthPt: _config.pageWidthPt,
+              pageHeightPt: _config.pageHeightPt,
+              sourcePath: '',
+              kind: TemplateFileKind.image,
+            )
+          : TemplatePreview(
+              imageBytes: current!.imageBytes,
+              pageWidthPt: _config.pageWidthPt,
+              pageHeightPt: _config.pageHeightPt,
+              sourcePath: current.sourcePath,
+              kind: current.kind,
+            );
+      if (!mounted) return;
+      setState(() => _preview = preview);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _previewError = 'Could not render the blank page:\n$e');
+    }
+  }
+
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -133,6 +171,7 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
     final preview = await loadTemplatePreview(
       path,
       fallbackPaperSize: _config.paperSize,
+      fallbackOrientation: _config.orientation,
     );
     if (!mounted) return;
     setState(() {
@@ -215,8 +254,8 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
     setState(() {
       _config = _config.copyWith(
         portrait: _config.portrait.copyWith(
-          width: sizePt.width.clamp(8.0, _config.paperSize.widthPt),
-          height: sizePt.height.clamp(8.0, _config.paperSize.heightPt),
+          width: sizePt.width.clamp(8.0, _config.pageWidthPt),
+          height: sizePt.height.clamp(8.0, _config.pageHeightPt),
         ),
       );
     });
@@ -401,13 +440,38 @@ class _TemplateEditorPageState extends ConsumerState<TemplateEditorPage> {
             ButtonSegment(value: TemplatePaperSize.a5, label: Text('A5')),
           ],
           selected: {_config.paperSize},
-          onSelectionChanged: (s) =>
-              setState(() => _config = _config.copyWith(paperSize: s.first)),
+          onSelectionChanged: (s) {
+            setState(() => _config = _config.copyWith(paperSize: s.first));
+            _refreshBlankPreview();
+          },
+        ),
+        const SizedBox(height: 12),
+        Text('Orientation', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        SegmentedButton<TemplateOrientation>(
+          segments: const [
+            ButtonSegment(
+              value: TemplateOrientation.portrait,
+              icon: Icon(Icons.stay_current_portrait),
+              label: Text('Portrait'),
+            ),
+            ButtonSegment(
+              value: TemplateOrientation.landscape,
+              icon: Icon(Icons.stay_current_landscape),
+              label: Text('Landscape'),
+            ),
+          ],
+          selected: {_config.orientation},
+          onSelectionChanged: (s) {
+            setState(() => _config = _config.copyWith(orientation: s.first));
+            // The page aspect changed → rebuild the backdrop to match.
+            _refreshBlankPreview();
+          },
         ),
         const SizedBox(height: 4),
         Text(
-          '${_config.paperSize.widthPt.toStringAsFixed(1)} × '
-          '${_config.paperSize.heightPt.toStringAsFixed(1)} pt',
+          '${_config.pageWidthPt.toStringAsFixed(1)} × '
+          '${_config.pageHeightPt.toStringAsFixed(1)} pt',
           style: theme.textTheme.bodySmall,
         ),
         const Divider(height: 32),
