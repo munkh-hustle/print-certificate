@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/db/database.dart';
 import '../../providers/db_provider.dart';
+import '../templates/template_config.dart';
 
 /// Step 5 — create/edit dialog for a single [Course].
 ///
@@ -110,9 +111,9 @@ class _AddEditCourseDialogState extends ConsumerState<AddEditCourseDialog> {
                 // so this file compiles on either SDK.
                 value: _paperSize,
                 decoration: const InputDecoration(labelText: 'Paper size'),
-                items: const [
-                  DropdownMenuItem(value: 'A4', child: Text('A4')),
-                  DropdownMenuItem(value: 'A5', child: Text('A5')),
+                items: [
+                  for (final size in TemplatePaperSize.values)
+                    DropdownMenuItem(value: size.label, child: Text(size.label)),
                 ],
                 onChanged: (value) {
                   if (value != null) setState(() => _paperSize = value);

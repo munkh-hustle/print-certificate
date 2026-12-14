@@ -14,6 +14,7 @@ import 'dart:ui' show Color;
 /// {
 ///   "version": 1,
 ///   "paperSize": "A4",
+///   "orientation": "portrait",
 ///   "name":    { "x": 120.0, "y": 340.0, "fontSize": 14.0, "color": "#000000",
 ///                "maxWidth": 300.0, "align": "left" },
 ///   "civil":   { "x": 120.0, "y": 370.0, "fontSize": 12.0, "color": "#000000",
@@ -30,6 +31,10 @@ import 'dart:ui' show Color;
 ///   `y_pdf = pageHeightPt - y - <element height>`.)
 /// * `version`: int, always `1` for now (reserved for future migrations).
 /// * `paperSize`: `'A4'` | `'A5'`.
+/// * `orientation`: `'portrait'` | `'landscape'` (missing → `'portrait'`, so
+///   older saved configs keep working). The page width/height swap with the
+///   orientation; marker coordinates stay in top-left-origin points against
+///   the resulting page size.
 /// * `align`: `"left"` | `"center"` | `"right"` (Step 6 maps to
 ///   `pw.Alignment`).
 /// * `color`: `"#RRGGBB"` hex string.
@@ -39,6 +44,20 @@ import 'dart:ui' show Color;
 ///   values for its numeric fields (`align`/`fit` still carry their defaults).
 ///   The editor always saves the full object.
 /// ---------------------------------------------------------------------------
+
+/// Page orientation for a template (portrait = taller than wide).
+enum TemplateOrientation {
+  portrait('portrait'),
+  landscape('landscape');
+
+  const TemplateOrientation(this.label);
+
+  /// The value stored in the JSON (`orientation` field).
+  final String label;
+
+  static TemplateOrientation fromLabel(String? value) =>
+      values.firstWhere((o) => o.label == value, orElse: () => portrait);
+}
 
 /// Paper sizes supported by the app (mirrors `Courses.paperSize`).
 enum TemplatePaperSize {
@@ -53,11 +72,19 @@ enum TemplatePaperSize {
   static TemplatePaperSize fromLabel(String? value) =>
       values.firstWhere((s) => s.label == value, orElse: () => a4);
 
-  /// Page width in points (1/72"), portrait orientation.
-  double get widthPt => this == a4 ? 595.0 : 419.5;
+  /// Short edge in points (1/72").
+  double get shortSidePt => this == a4 ? 595.0 : 419.5;
 
-  /// Page height in points (1/72"), portrait orientation.
-  double get heightPt => this == a4 ? 842.0 : 595.0;
+  /// Long edge in points (1/72").
+  double get longSidePt => this == a4 ? 842.0 : 595.0;
+
+  /// Page width in points (1/72") for [orientation].
+  double widthPt(TemplateOrientation orientation) =>
+      orientation == TemplateOrientation.portrait ? shortSidePt : longSidePt;
+
+  /// Page height in points (1/72") for [orientation].
+  double heightPt(TemplateOrientation orientation) =>
+      orientation == TemplateOrientation.portrait ? longSidePt : shortSidePt;
 }
 
 /// Horizontal text alignment for a [TemplateTextField].
@@ -227,6 +254,7 @@ class TemplateConfig {
   const TemplateConfig({
     this.version = currentVersion,
     this.paperSize = TemplatePaperSize.a4,
+    this.orientation = TemplateOrientation.portrait,
     this.name = const TemplateTextField(),
     this.civil = const TemplateTextField(),
     this.portrait = const TemplatePortraitField(),
@@ -246,6 +274,15 @@ class TemplateConfig {
   final int version;
   final TemplatePaperSize paperSize;
 
+  /// Portrait (taller than wide) or landscape (wider than tall).
+  final TemplateOrientation orientation;
+
+  /// Page width in points for the current size + orientation.
+  double get pageWidthPt => paperSize.widthPt(orientation);
+
+  /// Page height in points for the current size + orientation.
+  double get pageHeightPt => paperSize.heightPt(orientation);
+
   /// Surname + first name line.
   final TemplateTextField name;
 
@@ -256,6 +293,7 @@ class TemplateConfig {
 
   TemplateConfig copyWith({
     TemplatePaperSize? paperSize,
+    TemplateOrientation? orientation,
     TemplateTextField? name,
     TemplateTextField? civil,
     TemplatePortraitField? portrait,
@@ -263,6 +301,7 @@ class TemplateConfig {
       TemplateConfig(
         version: version,
         paperSize: paperSize ?? this.paperSize,
+        orientation: orientation ?? this.orientation,
         name: name ?? this.name,
         civil: civil ?? this.civil,
         portrait: portrait ?? this.portrait,
@@ -271,6 +310,7 @@ class TemplateConfig {
   Map<String, Object?> toJson() => {
         'version': version,
         'paperSize': paperSize.label,
+        'orientation': orientation.label,
         'name': name.toJson(),
         'civil': civil.toJson(),
         'portrait': portrait.toJson(),
@@ -289,6 +329,8 @@ class TemplateConfig {
     return TemplateConfig(
       version: (json['version'] as num?)?.toInt() ?? currentVersion,
       paperSize: TemplatePaperSize.fromLabel(json['paperSize'] as String?),
+      orientation:
+          TemplateOrientation.fromLabel(json['orientation'] as String?),
       name: TemplateTextField.fromJson(section('name')),
       civil: TemplateTextField.fromJson(section('civil')),
       portrait: TemplatePortraitField.fromJson(section('portrait')),

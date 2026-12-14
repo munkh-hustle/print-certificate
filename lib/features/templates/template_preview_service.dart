@@ -167,6 +167,7 @@ Future<String> templatesDirPath() async => (await _templatesDir()).path;
 Future<TemplatePreview> loadTemplatePreview(
   String path, {
   TemplatePaperSize fallbackPaperSize = TemplatePaperSize.a4,
+  TemplateOrientation fallbackOrientation = TemplateOrientation.portrait,
 }) async {
   final file = File(path);
   if (!await file.exists()) {
@@ -182,8 +183,8 @@ Future<TemplatePreview> loadTemplatePreview(
     // Let Flutter decode it; the editor scales it to the paper aspect ratio.
     return TemplatePreview(
       imageBytes: bytes,
-      pageWidthPt: fallbackPaperSize.widthPt,
-      pageHeightPt: fallbackPaperSize.heightPt,
+      pageWidthPt: fallbackPaperSize.widthPt(fallbackOrientation),
+      pageHeightPt: fallbackPaperSize.heightPt(fallbackOrientation),
       sourcePath: path,
       kind: kind,
     );
